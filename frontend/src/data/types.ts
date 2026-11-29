@@ -5,7 +5,9 @@ export type EntryRow = {
   status: string
   pending: boolean
   abnormal: boolean
-  [field: string]: string | number | boolean
+  /** 本行当前可执行的动作，由后端按状态给出。 */
+  可用动作?: string[]
+  [field: string]: string | number | boolean | string[] | undefined
 }
 
 export type ModuleMeta = {

@@ -74,7 +74,22 @@ class BaseModuleService:
         rows.append(entry)
         return entry, []
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def apply_action(
+        self,
+        entry: dict[str, Any],
+        action: str,
+        values: dict[str, Any] | None = None,
+    ) -> str:
+        """子类可覆写此方法，在状态流转前写入业务字段。
+        Returns error_message, empty string means success."""
+        return ""
+
+    def run_action(
+        self,
+        entry_id: int,
+        action: str,
+        values: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)
         if entry is None:
             return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
@@ -86,10 +101,18 @@ class BaseModuleService:
         if not ok:
             return None, msg
 
+        err = self.apply_action(entry, action, values)
+        if err:
+            return None, err
+
         entry["status"] = target
         entry["pending"] = target != self.STATUS_ORDER[-1]
         entry["abnormal"] = action in self.NEGATIVE_ACTIONS
         return entry, f"{self.ENTITY}已{action}"
+
+    def available_actions(self, entry: dict[str, Any]) -> list[str]:
+        """页面可执行动作；默认沿用模块动作表，状态特殊的模块自行覆写。"""
+        return list(self.ACTION_RULES)
 
     def domain_snapshot(self) -> dict[str, Any]:
         """返回本模块的状态统计与业务对象，供其他模块读取。"""

@@ -10,8 +10,14 @@ from fastapi.responses import StreamingResponse
 
 from app.schemas import ActionPayload, ActionResult, EntryPayload, PageResult
 from app.services import service_for
+from app.services.split_voucher import SplitVoucherService
 
 router = APIRouter(prefix="/api", tags=["业务资源"])
+
+
+def with_actions(service, item: dict[str, Any]) -> dict[str, Any]:
+    """不污染仓库对象：列表项附带本行可执行动作。"""
+    return {**item, "可用动作": service.available_actions(item)}
 
 
 def require_service(module: str):
@@ -38,7 +44,10 @@ def list_entries(
     }
     items, total = service.list_entries(
         filters=filters, keyword=keyword, status=status, page=page, size=size)
-    return PageResult(items=items, total=total, page=page, size=size)
+    return PageResult(
+        items=[with_actions(service, item) for item in items],
+        total=total, page=page, size=size,
+    )
 
 
 @router.get("/{module}/export")
@@ -73,13 +82,40 @@ def export_entries(
     )
 
 
+@router.get("/split_voucher/queue", response_model=dict)
+def split_queue(config_id: str = Query(default="")) -> dict[str, Any]:
+    """当班复核队列：按核验申请先后给出可取得复核位的凭证。"""
+    return SplitVoucherService().queue_state(config_id)
+
+
+@router.get("/split_voucher/{voucher_id}/check", response_model=dict)
+def split_voucher_check(voucher_id: str) -> dict[str, Any]:
+    """过滤工段过线前查凭证：结论、阈值、读数与复核位。"""
+    return SplitVoucherService().quality_gate(voucher_id)
+
+
+@router.post("/split_voucher/settle", response_model=ActionResult)
+def settle_split_queue(
+    shift: str | None = Query(default=None),
+    source: str | None = Query(default=None),
+    config_id: str | None = Query(default=None),
+) -> ActionResult:
+    """过滤工段过线：按到线时间实际核销待领料凭证。"""
+    settled = SplitVoucherService().settle_queue(
+        shift=shift, source=source, config_id=config_id)
+    if not settled:
+        return ActionResult(ok=False, message="没有可核销的分流领料凭证")
+    numbers = "、".join(str(row.get("凭证编号")) for row in settled)
+    return ActionResult(ok=True, message=f"已核销 {len(settled)} 条凭证：{numbers}")
+
+
 @router.get("/{module}/{entry_id}", response_model=dict)
 def get_entry(module: str, entry_id: int) -> dict[str, Any]:
     service = require_service(module)
     entry = service.get_entry(entry_id)
     if entry is None:
         raise HTTPException(status_code=404, detail=f"{service.ENTITY} {entry_id} 不存在或已归档")
-    return entry
+    return with_actions(service, entry)
 
 
 @router.post("/{module}", response_model=ActionResult)
@@ -94,5 +130,6 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
+    entry, message = service.run_action(
+        entry_id, payload.action.strip(), payload.values or None)
     return ActionResult(ok=entry is not None, message=message, entry=entry)

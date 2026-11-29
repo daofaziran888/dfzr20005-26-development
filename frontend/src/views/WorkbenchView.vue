@@ -51,7 +51,7 @@
           <td>{{ row.status }}</td>
           <td class="row-actions">
             <button
-              v-for="action in meta.actions"
+              v-for="action in actionsFor(row)"
               :key="action"
               class="link"
               type="button"
@@ -163,6 +163,11 @@ async function submitCreate() {
   } finally {
     creating.value = false
   }
+}
+
+function actionsFor(row: EntryRow): string[] {
+  const actions = row.可用动作
+  return Array.isArray(actions) ? actions : meta.actions
 }
 
 async function runAction(action: string, row: EntryRow) {

@@ -9,6 +9,8 @@ from app.services.floral_period import FloralPeriodService
 from app.services.disease_ctrl import DiseaseCtrlService
 from app.services.honey_extract import HoneyExtractService
 from app.services.filter_station import FilterStationService
+from app.services.split_config import SplitConfigService
+from app.services.split_voucher import SplitVoucherService
 from app.services.concentrate import ConcentrateService
 from app.services.blending_honey import BlendingHoneyService
 from app.services.filling_line import FillingLineService
@@ -29,6 +31,8 @@ SERVICES: dict[str, BaseModuleService] = {
     "disease_ctrl": DiseaseCtrlService(),
     "honey_extract": HoneyExtractService(),
     "filter_station": FilterStationService(),
+    "split_config": SplitConfigService(),
+    "split_voucher": SplitVoucherService(),
     "concentrate": ConcentrateService(),
     "blending_honey": BlendingHoneyService(),
     "filling_line": FillingLineService(),
